@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <title>FHIR 資料轉換器 - 代謝症候群</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; line-height: 1.6; max-width: 1000px; margin: 0 auto; padding: 20px; background-color: #f4f7f6; }
+        .container { display: flex; gap: 20px; }
+        .form-section { flex: 1; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        .json-section { flex: 1; background: #272822; color: #f8f8f2; padding: 20px; border-radius: 8px; overflow: auto; max-height: 80vh; }
+        h2 { color: #2c3e50; border-bottom: 2px solid #3498db; padding-bottom: 10px; }
+        .input-group { margin-bottom: 15px; }
+        label { display: block; font-weight: bold; margin-bottom: 5px; }
+        input, select { width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box; }
+        button { background-color: #3498db; color: white; border: none; padding: 10px 20px; border-radius: 4px; cursor: pointer; width: 100%; font-size: 16px; margin-top: 10px; }
+        button:hover { background-color: #2980b9; }
+        pre { white-space: pre-wrap; word-wrap: break-word; font-family: 'Consolas', monospace; font-size: 13px; }
+    </style>
+</head>
+<body>
+
+    <h2>代謝症候群：從表單到 FHIR JSON</h2>
+    
+    <div class="container">
+        <div class="form-section">
+            <div class="input-group">
+                <label>病人姓名 (Patient Name)</label>
+                <input type="text" id="pName" value="王小明">
+            </div>
+            <div class="input-group">
+                <label>性別 (Gender)</label>
+                <select id="pGender">
+                    <option value="male">Male</option>
+                    <option value="female">Female</option>
+                </select>
+            </div>
+            <hr>
+            <div class="input-group">
+                <label>腰圍 (Waist Circumference) - cm</label>
+                <input type="number" id="vWaist" placeholder="90">
+            </div>
+            <div class="input-group">
+                <label>收縮壓 (Systolic BP) - mmHg</label>
+                <input type="number" id="vSBP" placeholder="130">
+            </div>
+            <div class="input-group">
+                <label>舒張壓 (Diastolic BP) - mmHg</label>
+                <input type="number" id="vDBP" placeholder="85">
+            </div>
+            <div class="input-group">
+                <label>空腹血糖 (Fasting Glucose) - mg/dL</label>
+                <input type="number" id="vGlucose" placeholder="100">
+            </div>
+            <div class="input-group">
+                <label>三酸甘油酯 (Triglycerides) - mg/dL</label>
+                <input type="number" id="vTG" placeholder="150">
+            </div>
+            <div class="input-group">
+                <label>高密度脂蛋白 (HDL) - mg/dL</label>
+                <input type="number" id="vHDL" placeholder="40">
+            </div>
+            <button onclick="convertToFHIR()">產生 FHIR JSON</button>
+        </div>
+
+        <div class="json-section">
+            <h3 style="margin-top:0; color: #a6e22e;">FHIR Bundle (JSON)</h3>
+            <pre id="jsonOutput">// 點擊按鈕後將在此處產生 JSON...</pre>
+        </div>
+    </div>
+
+    <script>
+        function createObs(code, display, value, unit, loincSystem = "http://loinc.org") {
+            return {
+                resource: {
+                    resourceType: "Observation",
+                    status: "final",
+                    code: {
+                        coding: [{ system: loincSystem, code: code, display: display }]
+                    },
+                    subject: { reference: "Patient/me" },
+                    effectiveDateTime: new Date().toISOString(),
+                    valueQuantity: {
+                        value: parseFloat(value),
+                        unit: unit,
+                        system: "http://unitsofmeasure.org",
+                        code: unit
+                    }
+                }
+            };
+        }
+
+        function convertToFHIR() {
+            const name = document.getElementById('pName').value;
+            const gender = document.getElementById('pGender').value;
+            
+            // 建立 FHIR Bundle
+            let bundle = {
+                resourceType: "Bundle",
+                type: "collection",
+                entry: [
+                    {
+                        resource: {
+                            resourceType: "Patient",
+                            id: "me",
+                            name: [{ text: name }],
+                            gender: gender
+                        }
+                    }
+                ]
+            };
+
+            // 抓取數值並加入 Observation
+            const vals = {
+                waist: document.getElementById('vWaist').value,
+                sbp: document.getElementById('vSBP').value,
+                dbp: document.getElementById('vDBP').value,
+                glucose: document.getElementById('vGlucose').value,
+                tg: document.getElementById('vTG').value,
+                hdl: document.getElementById('vHDL').value
+            };
+
+            if(vals.waist) bundle.entry.push(createObs("8280-0", "Waist Circumference", vals.waist, "cm"));
+            if(vals.sbp)   bundle.entry.push(createObs("8480-6", "Systolic BP", vals.sbp, "mm[Hg]"));
+            if(vals.dbp)   bundle.entry.push(createObs("8462-4", "Diastolic BP", vals.dbp, "mm[Hg]"));
+            if(vals.glucose) bundle.entry.push(createObs("1558-6", "Fasting Glucose", vals.glucose, "mg/dL"));
+            if(vals.tg)    bundle.entry.push(createObs("2571-8", "Triglycerides", vals.tg, "mg/dL"));
+            if(vals.hdl)   bundle.entry.push(createObs("2085-9", "HDL Cholesterol", vals.hdl, "mg/dL"));
+
+            document.getElementById('jsonOutput').textContent = JSON.stringify(bundle, null, 2);
+        }
+    </script>
+</body>
+</html>

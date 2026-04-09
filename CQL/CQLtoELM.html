@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>CQL → ELM Converter</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0e0e10;
+    --surface: #17171a;
+    --border: #2a2a2f;
+    --border-bright: #3d3d45;
+    --text: #e8e8ec;
+    --muted: #6b6b7a;
+    --accent: #7b6ef6;
+    --accent-dim: #7b6ef620;
+    --success: #4ade80;
+    --error: #f87171;
+    --warning: #fbbf24;
+    --mono: 'IBM Plex Mono', monospace;
+    --sans: 'IBM Plex Sans', sans-serif;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  header {
+    padding: 20px 32px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .logo {
+    font-family: var(--mono);
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--accent);
+    letter-spacing: 0.08em;
+    background: var(--accent-dim);
+    border: 1px solid var(--accent)40;
+    padding: 4px 10px;
+    border-radius: 4px;
+  }
+
+  .header-title {
+    font-size: 14px;
+    font-weight: 300;
+    color: var(--muted);
+    letter-spacing: 0.04em;
+  }
+
+  .header-title span {
+    color: var(--text);
+    font-weight: 400;
+  }
+
+  .status-dot {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--muted);
+    transition: background 0.3s;
+  }
+  .dot.ok { background: var(--success); box-shadow: 0 0 6px var(--success)80; }
+  .dot.err { background: var(--error); }
+  .dot.checking { background: var(--warning); animation: pulse 1s infinite; }
+
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+  main {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0;
+    height: calc(100vh - 65px);
+  }
+
+  .pane {
+    display: flex;
+    flex-direction: column;
+    border-right: 1px solid var(--border);
+  }
+  .pane:last-child { border-right: none; }
+
+  .pane-header {
+    padding: 12px 20px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+  }
+
+  .pane-label {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--muted);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  .pane-actions { display: flex; gap: 8px; align-items: center; }
+
+  .btn {
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 5px 12px;
+    border-radius: 4px;
+    cursor: pointer;
+    border: 1px solid var(--border-bright);
+    background: transparent;
+    color: var(--muted);
+    transition: all 0.15s;
+    letter-spacing: 0.04em;
+  }
+  .btn:hover { border-color: var(--accent)80; color: var(--accent); background: var(--accent-dim); }
+  .btn:active { transform: scale(0.97); }
+  .btn:disabled { opacity: 0.3; cursor: default; transform: none; }
+
+  .btn-primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+    font-weight: 500;
+    padding: 5px 18px;
+  }
+  .btn-primary:hover { background: #6a5fe0; border-color: #6a5fe0; color: #fff; }
+
+  textarea {
+    flex: 1;
+    background: transparent;
+    border: none;
+    outline: none;
+    resize: none;
+    font-family: var(--mono);
+    font-size: 13px;
+    line-height: 1.7;
+    color: var(--text);
+    padding: 20px;
+    tab-size: 2;
+  }
+  textarea::placeholder { color: var(--muted); }
+
+  .output-area {
+    flex: 1;
+    overflow: auto;
+    padding: 20px;
+    font-family: var(--mono);
+    font-size: 12.5px;
+    line-height: 1.7;
+    white-space: pre;
+  }
+
+  .output-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    gap: 12px;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 12px;
+    text-align: center;
+  }
+
+  .output-empty .icon {
+    font-size: 28px;
+    opacity: 0.3;
+  }
+
+  .output-error { color: var(--error); }
+  .output-success { color: var(--text); }
+
+  .bottom-bar {
+    grid-column: 1 / -1;
+    border-top: 1px solid var(--border);
+    padding: 10px 24px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    flex-shrink: 0;
+  }
+
+  .status-msg { flex: 1; }
+  .status-msg.ok { color: var(--success); }
+  .status-msg.err { color: var(--error); }
+  .status-msg.loading { color: var(--warning); }
+
+  .api-url-input {
+    font-family: var(--mono);
+    font-size: 11px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    padding: 4px 10px;
+    border-radius: 4px;
+    width: 340px;
+    outline: none;
+  }
+  .api-url-input:focus { border-color: var(--accent)60; color: var(--text); }
+
+  @media (max-width: 700px) {
+    main { grid-template-columns: 1fr; height: auto; }
+    .pane { min-height: 300px; border-right: none; border-bottom: 1px solid var(--border); }
+    textarea, .output-area { height: 280px; flex: none; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <span class="logo">CQL→ELM</span>
+  <span class="header-title">Clinical Quality Language <span>轉換工具</span></span>
+  <div class="status-dot">
+    <div class="dot checking" id="status-dot"></div>
+    <span id="status-label">檢查服務...</span>
+  </div>
+</header>
+
+<main>
+  <div class="pane">
+    <div class="pane-header">
+      <span class="pane-label">CQL 輸入</span>
+      <div class="pane-actions">
+        <button class="btn" onclick="loadExample()">範例</button>
+        <button class="btn" onclick="clearInput()">清除</button>
+        <button class="btn btn-primary" id="convert-btn" onclick="convert()">轉換 →</button>
+      </div>
+    </div>
+    <textarea id="cql-input" placeholder="在這裡貼上你的 CQL 程式碼...
+
+例如：
+library MyLibrary version '1.0.0'
+using FHIR version '4.0.1'
+context Patient
+
+define &quot;Is Adult&quot;:
+  AgeInYears() >= 18"></textarea>
+  </div>
+
+  <div class="pane">
+    <div class="pane-header">
+      <span class="pane-label">ELM JSON 輸出</span>
+      <div class="pane-actions">
+        <button class="btn" id="copy-btn" onclick="copyOutput()" style="display:none">複製</button>
+        <button class="btn" id="dl-btn" onclick="downloadJSON()" style="display:none">下載 .json</button>
+      </div>
+    </div>
+    <div class="output-area" id="output-area">
+      <div class="output-empty">
+        <div class="icon">{ }</div>
+        <div>按下「轉換」後，ELM JSON 會顯示在這裡</div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<div class="bottom-bar">
+  <span>API:</span>
+  <input class="api-url-input" id="api-url" value="http://localhost:8080/cql/translator" />
+  <span class="status-msg" id="status-msg"></span>
+</div>
+
+<script>
+let lastJSON = null;
+
+const EXAMPLE = `library ExampleLibrary version '1.0.0'
+using FHIR version '4.0.1'
+context Patient
+
+define "Is Adult":
+  AgeInYears() >= 18
+
+define "Is Senior":
+  AgeInYears() >= 65`;
+
+function loadExample() {
+  document.getElementById('cql-input').value = EXAMPLE;
+}
+
+function clearInput() {
+  document.getElementById('cql-input').value = '';
+  document.getElementById('cql-input').focus();
+}
+
+function setStatus(msg, type) {
+  const el = document.getElementById('status-msg');
+  el.textContent = msg;
+  el.className = 'status-msg ' + (type || '');
+}
+
+function setDot(state, label) {
+  const dot = document.getElementById('status-dot');
+  const lbl = document.getElementById('status-label');
+  dot.className = 'dot ' + state;
+  lbl.textContent = label;
+}
+
+async function checkService() {
+  const url = document.getElementById('api-url').value.trim();
+  setDot('checking', '檢查服務...');
+  try {
+    const res = await fetch(url.replace('/cql/translator', '/') , { method: 'GET', signal: AbortSignal.timeout(3000) });
+    setDot('ok', '服務正常');
+  } catch {
+    setDot('err', '服務無法連線');
+  }
+}
+
+document.getElementById('api-url').addEventListener('change', checkService);
+checkService();
+
+async function convert() {
+  const cql = document.getElementById('cql-input').value.trim();
+  const url = document.getElementById('api-url').value.trim();
+  if (!cql) { setStatus('請先輸入 CQL 程式碼', 'err'); return; }
+
+  const btn = document.getElementById('convert-btn');
+  btn.disabled = true;
+  setStatus('轉換中...', 'loading');
+
+  const outputArea = document.getElementById('output-area');
+  outputArea.innerHTML = '<div class="output-empty"><div style="color:var(--warning);font-family:var(--mono);font-size:12px;">轉換中...</div></div>';
+  document.getElementById('copy-btn').style.display = 'none';
+  document.getElementById('dl-btn').style.display = 'none';
+  lastJSON = null;
+
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/cql',
+        'Accept': 'application/elm+json'
+      },
+      body: cql
+    });
+
+    if (!res.ok) {
+      const errText = await res.text();
+      throw new Error(`HTTP ${res.status}\n\n${errText}`);
+    }
+
+    const json = await res.json();
+    const formatted = JSON.stringify(json, null, 2);
+    lastJSON = formatted;
+
+    outputArea.className = 'output-area output-success';
+    outputArea.textContent = formatted;
+
+    document.getElementById('copy-btn').style.display = 'inline-block';
+    document.getElementById('dl-btn').style.display = 'inline-block';
+
+    const hasError = json?.library?.annotation?.some(a => a.errorSeverity === 'error');
+    setStatus(hasError ? '轉換完成（含錯誤，請查看 annotation）' : '轉換成功', hasError ? 'err' : 'ok');
+    setDot('ok', '服務正常');
+
+  } catch (e) {
+    outputArea.className = 'output-area output-error';
+    outputArea.textContent = '錯誤：' + e.message + '\n\n請確認 Docker 服務是否已啟動：\ndocker run -d -p 8080:8080 cqframework/cql-translation-service:latest';
+    setStatus('轉換失敗', 'err');
+    setDot('err', '服務無法連線');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function copyOutput() {
+  if (!lastJSON) return;
+  navigator.clipboard.writeText(lastJSON).then(() => {
+    const btn = document.getElementById('copy-btn');
+    btn.textContent = '已複製！';
+    setTimeout(() => btn.textContent = '複製', 1800);
+  });
+}
+
+function downloadJSON() {
+  if (!lastJSON) return;
+  const blob = new Blob([lastJSON], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'elm-output.json';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') convert();
+});
+</script>
+</body>
+</html>
